@@ -1,0 +1,164 @@
+import os
+import sys
+import argparse
+import yaml
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from torch.utils.data import DataLoader
+from torch.utils.tensorboard import SummaryWriter
+from tqdm import tqdm
+
+# 添加项目根目录到路径，方便导入 src 模块
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from src.data.dataset import FaultDataset
+from src.models.cnn import SimpleCNN
+# 后续可导入其他模型
+# from src.models.hybrid import HybridModel
+
+def train_one_epoch(model, dataloader, criterion, optimizer, device):
+    model.train()
+    running_loss = 0.0
+    correct = 0
+    total = 0
+
+    for inputs, targets in tqdm(dataloader, desc='Training', leave=False):
+        inputs, targets = inputs.to(device), targets.to(device)
+
+        optimizer.zero_grad()
+        outputs = model(inputs)
+        loss = criterion(outputs, targets)
+        loss.backward()
+        optimizer.step()
+
+        running_loss += loss.item() * inputs.size(0)
+        _, predicted = outputs.max(1)
+        total += targets.size(0)
+        correct += predicted.eq(targets).sum().item()
+
+    epoch_loss = running_loss / total
+    epoch_acc = correct / total
+    return epoch_loss, epoch_acc
+
+def validate(model, dataloader, criterion, device):
+    model.eval()
+    running_loss = 0.0
+    correct = 0
+    total = 0
+
+    with torch.no_grad():
+        for inputs, targets in tqdm(dataloader, desc='Validation', leave=False):
+            inputs, targets = inputs.to(device), targets.to(device)
+            outputs = model(inputs)
+            loss = criterion(outputs, targets)
+
+            running_loss += loss.item() * inputs.size(0)
+            _, predicted = outputs.max(1)
+            total += targets.size(0)
+            correct += predicted.eq(targets).sum().item()
+
+    epoch_loss = running_loss / total
+    epoch_acc = correct / total
+    return epoch_loss, epoch_acc
+
+def main(args):
+    # 加载配置
+    with open(args.config, 'r') as f:
+        config = yaml.safe_load(f)
+
+    # 设备
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f"Using device: {device}")
+
+    # 创建数据加载器
+    train_dataset = FaultDataset(
+        data_dir=config['data']['train_dir'],
+        split='train',
+        transform=None   # 后续可加入数据增强
+    )
+    val_dataset = FaultDataset(
+        data_dir=config['data']['val_dir'] if config['data'].get('val_dir') else config['data']['train_dir'],
+        split='val',
+        transform=None
+    )
+
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=config['training']['batch_size'],
+        shuffle=True,
+        num_workers=config['training'].get('num_workers', 0),
+        pin_memory=True
+    )
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=config['training']['batch_size'],
+        shuffle=False,
+        num_workers=config['training'].get('num_workers', 0),
+        pin_memory=True
+    )
+
+    # 初始化模型
+    if config['model']['name'] == 'SimpleCNN':
+        model = SimpleCNN(
+            num_classes=config['model']['num_classes'],
+            input_length=config['model'].get('input_length', 1024)
+        )
+    # 后续可添加其他模型分支
+    else:
+        raise ValueError(f"Unknown model name: {config['model']['name']}")
+
+    model = model.to(device)
+
+    # 损失函数和优化器
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(
+        model.parameters(),
+        lr=config['training']['learning_rate'],
+        weight_decay=config['training'].get('weight_decay', 0)
+    )
+    scheduler = optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode='min', factor=0.5, patience=10, verbose=True
+    )
+
+    # 日志和模型保存
+    exp_dir = args.exp_dir
+    os.makedirs(exp_dir, exist_ok=True)
+    writer = SummaryWriter(log_dir=os.path.join(exp_dir, 'logs'))
+    best_val_acc = 0.0
+    best_model_path = os.path.join(exp_dir, 'best_model.pth')
+
+    # 训练循环
+    for epoch in range(1, config['training']['epochs'] + 1):
+        print(f"\nEpoch {epoch}/{config['training']['epochs']}")
+
+        train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
+        val_loss, val_acc = validate(model, val_loader, criterion, device)
+        scheduler.step(val_loss)
+
+        # 记录日志
+        writer.add_scalar('Loss/train', train_loss, epoch)
+        writer.add_scalar('Loss/val', val_loss, epoch)
+        writer.add_scalar('Acc/train', train_acc, epoch)
+        writer.add_scalar('Acc/val', val_acc, epoch)
+
+        print(f"Train Loss: {train_loss:.4f}, Train Acc: {train_acc:.4f}")
+        print(f"Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.4f}")
+
+        # 保存最佳模型
+        if val_acc > best_val_acc:
+            best_val_acc = val_acc
+            torch.save(model.state_dict(), best_model_path)
+            print(f"Saved best model with val_acc {best_val_acc:.4f}")
+
+    writer.close()
+    print(f"\nTraining completed. Best val acc: {best_val_acc:.4f}")
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description="训练脚本")
+    parser.add_argument('--config', type=str, required=True,
+                        help='配置文件路径 (YAML)')
+    parser.add_argument('--exp_dir', type=str, required=True,
+                        help='实验保存目录，用于存放模型和日志')
+    args = parser.parse_args()
+    main(args)

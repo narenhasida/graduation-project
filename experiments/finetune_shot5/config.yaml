@@ -1,0 +1,14 @@
+data:
+  train_dir: data/processed/pu
+  val_dir: data/processed/pu
+model:
+  input_length: 1024
+  name: HybridModel
+  num_classes: 3
+training:
+  batch_size: 16
+  epochs: 30
+  learning_rate: 0.0001
+  num_workers: 0
+  pretrained_path: experiments/hybrid_pretrain/best_model.pth
+  weight_decay: 1.0e-05

@@ -1,13 +1,14 @@
+import torch
 import os
 import sys
 import argparse
 import yaml
-import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
+import swanlab
 
 # 添加项目根目录到路径，方便导入 src 模块
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -64,7 +65,7 @@ def validate(model, dataloader, criterion, device):
 
 def main(args):
     # 加载配置
-    with open(args.config, 'r') as f:
+    with open(args.config, 'r', encoding='utf-8') as f:
         config = yaml.safe_load(f)
 
     # 设备
@@ -123,7 +124,14 @@ def main(args):
 
     # 日志和模型保存
     exp_dir = args.exp_dir
-    os.makedirs(exp_dir, exist_ok=True)
+    os.makedirs(args.exp_dir, exist_ok=True)
+    # 初始化 SwanLab（替代 TensorBoard）
+    swanlab.init(
+    project="bearing-fault-diagnosis",
+    experiment_name=os.path.basename(args.exp_dir),
+    config=config,
+    mode="local"   
+)
     writer = SummaryWriter(log_dir=os.path.join(exp_dir, 'logs'))
     best_val_acc = 0.0
     best_model_path = os.path.join(exp_dir, 'best_model.pth')
@@ -135,6 +143,14 @@ def main(args):
         train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
         val_loss, val_acc = validate(model, val_loader, criterion, device)
         scheduler.step(val_loss)
+
+        # 记录到 SwanLab
+        swanlab.log({
+            "train/loss": train_loss,
+            "train/acc": train_acc,
+            "val/loss": val_loss,
+            "val/acc": val_acc
+        }, step=epoch)
 
         # 记录日志
         writer.add_scalar('Loss/train', train_loss, epoch)
@@ -153,6 +169,7 @@ def main(args):
 
     writer.close()
     print(f"\nTraining completed. Best val acc: {best_val_acc:.4f}")
+    swanlab.finish()
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="训练脚本")

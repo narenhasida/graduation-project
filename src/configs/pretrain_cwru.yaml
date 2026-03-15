@@ -1,19 +1,13 @@
-# 模型配置
 model:
-  name: 'SimpleCNN'          # 可选 SimpleCNN, HybridModel 等
-  num_classes: 4             # 根据你的标签映射调整
-  input_length: 1024         # 必须与预处理时的窗口大小一致
+  name: 'SimpleCNN'        # 使用简单 CNN
+  num_classes: 4           # 根据标签类别数调整（正常、内圈、外圈、滚动体）
+  input_length: 1024       # 必须与预处理时的窗口大小一致
 
-# 数据配置
 data:
-  train_dir: 'data/processed/cwru'   # 训练数据目录（包含 metadata_split.csv）
-  val_dir: 'data/processed/cwru'     # 验证数据目录（与训练同目录，通过 split 区分）
-  # 如果 PU 微调，可指向 PU 目录
+  train_dir: 'data/processed/cwru'   # CWRU 预处理输出目录
+  val_dir: 'data/processed/cwru'     # 同上，通过 split 列区分
 
-# 训练超参数
 training:
   batch_size: 64
-  epochs: 50
+  epochs: 30
   learning_rate: 0.001
-  weight_decay: 1e-4
-  num_workers: 0   # Windows 下建议设为 0，避免 multiprocessing 问题

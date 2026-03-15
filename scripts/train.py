@@ -1,8 +1,11 @@
-import torch
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+
 import os
 import sys
 import argparse
 import yaml
+import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
@@ -10,15 +13,16 @@ from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
 import swanlab
 
-# 添加项目根目录到路径，方便导入 src 模块
+# 添加项目根目录到系统路径，以便导入 src 模块
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.data.dataset import FaultDataset
 from src.models.cnn import SimpleCNN
-# 后续可导入其他模型
-# from src.models.hybrid import HybridModel
+from src.models.hybrid import HybridModel
+
 
 def train_one_epoch(model, dataloader, criterion, optimizer, device):
+    """训练一个 epoch"""
     model.train()
     running_loss = 0.0
     correct = 0
@@ -42,7 +46,9 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device):
     epoch_acc = correct / total
     return epoch_loss, epoch_acc
 
+
 def validate(model, dataloader, criterion, device):
+    """验证一个 epoch"""
     model.eval()
     running_loss = 0.0
     correct = 0
@@ -63,20 +69,27 @@ def validate(model, dataloader, criterion, device):
     epoch_acc = correct / total
     return epoch_loss, epoch_acc
 
+
 def main(args):
-    # 加载配置
+    # 1. 加载配置
     with open(args.config, 'r', encoding='utf-8') as f:
         config = yaml.safe_load(f)
 
-    # 设备
+    # 2. 设备
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
 
-    # 创建数据加载器
+    # 3. 创建实验目录
+    os.makedirs(args.exp_dir, exist_ok=True)
+    # 保存配置文件副本以便追溯
+    with open(os.path.join(args.exp_dir, 'config.yaml'), 'w', encoding='utf-8') as f:
+        yaml.dump(config, f)
+
+    # 4. 数据加载
     train_dataset = FaultDataset(
         data_dir=config['data']['train_dir'],
         split='train',
-        transform=None   # 后续可加入数据增强
+        transform=None
     )
     val_dataset = FaultDataset(
         data_dir=config['data']['val_dir'] if config['data'].get('val_dir') else config['data']['train_dir'],
@@ -89,29 +102,34 @@ def main(args):
         batch_size=config['training']['batch_size'],
         shuffle=True,
         num_workers=config['training'].get('num_workers', 0),
-        pin_memory=True
+        pin_memory=True if device.type == 'cuda' else False
     )
     val_loader = DataLoader(
         val_dataset,
         batch_size=config['training']['batch_size'],
         shuffle=False,
         num_workers=config['training'].get('num_workers', 0),
-        pin_memory=True
+        pin_memory=True if device.type == 'cuda' else False
     )
 
-    # 初始化模型
-    if config['model']['name'] == 'SimpleCNN':
+    # 5. 初始化模型
+    model_name = config['model']['name']
+    if model_name == 'SimpleCNN':
         model = SimpleCNN(
             num_classes=config['model']['num_classes'],
-            input_length=config['model'].get('input_length', 1024)
+            input_length=config['model']['input_length']
         )
-    # 后续可添加其他模型分支
+    elif model_name == 'HybridModel':
+        model = HybridModel(
+            num_classes=config['model']['num_classes'],
+            input_length=config['model']['input_length']
+        )
     else:
-        raise ValueError(f"Unknown model name: {config['model']['name']}")
+        raise ValueError(f"Unknown model name: {model_name}")
 
     model = model.to(device)
 
-    # 损失函数和优化器
+    # 6. 损失函数和优化器
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(
         model.parameters(),
@@ -122,21 +140,19 @@ def main(args):
         optimizer, mode='min', factor=0.5, patience=10, verbose=True
     )
 
-    # 日志和模型保存
-    exp_dir = args.exp_dir
-    os.makedirs(args.exp_dir, exist_ok=True)
-    # 初始化 SwanLab（替代 TensorBoard）
+    # 7. 初始化 SwanLab（本地模式，不提示登录）
     swanlab.init(
-    project="bearing-fault-diagnosis",
-    experiment_name=os.path.basename(args.exp_dir),
-    config=config,
-    mode="local"   
-)
-    writer = SummaryWriter(log_dir=os.path.join(exp_dir, 'logs'))
-    best_val_acc = 0.0
-    best_model_path = os.path.join(exp_dir, 'best_model.pth')
+        project="bearing-fault-diagnosis",
+        experiment_name=os.path.basename(args.exp_dir),
+        config=config
+    )
+    # 同时保留 TensorBoard 作为备份（可选）
+    writer = SummaryWriter(log_dir=os.path.join(args.exp_dir, 'logs'))
 
-    # 训练循环
+    # 8. 训练循环
+    best_val_acc = 0.0
+    best_model_path = os.path.join(args.exp_dir, 'best_model.pth')
+
     for epoch in range(1, config['training']['epochs'] + 1):
         print(f"\nEpoch {epoch}/{config['training']['epochs']}")
 
@@ -152,7 +168,7 @@ def main(args):
             "val/acc": val_acc
         }, step=epoch)
 
-        # 记录日志
+        # 记录到 TensorBoard
         writer.add_scalar('Loss/train', train_loss, epoch)
         writer.add_scalar('Loss/val', val_loss, epoch)
         writer.add_scalar('Acc/train', train_acc, epoch)
@@ -168,8 +184,9 @@ def main(args):
             print(f"Saved best model with val_acc {best_val_acc:.4f}")
 
     writer.close()
-    print(f"\nTraining completed. Best val acc: {best_val_acc:.4f}")
     swanlab.finish()
+    print(f"\nTraining completed. Best val acc: {best_val_acc:.4f}")
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="训练脚本")

@@ -1,0 +1,13 @@
+model:
+  name: 'HybridModel'      # 使用混合模型
+  num_classes: 4           # 根据标签类别数调整（正常、内圈、外圈、滚动体）
+  input_length: 1024       # 必须与预处理时的窗口大小一致
+
+data:
+  train_dir: 'data/processed/cwru'   # CWRU 预处理输出目录
+  val_dir: 'data/processed/cwru'     # 同上，通过 split 列区分
+
+training:
+  batch_size: 64
+  epochs: 30
+  learning_rate: 0.001

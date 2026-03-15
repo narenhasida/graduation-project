@@ -1,0 +1,11 @@
+data:
+  train_dir: data/processed/cwru
+  val_dir: data/processed/cwru
+model:
+  input_length: 1024
+  name: SimpleCNN
+  num_classes: 4
+training:
+  batch_size: 64
+  epochs: 30
+  learning_rate: 0.001

@@ -14,7 +14,6 @@ from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
 import swanlab
 
-# 添加项目根目录到系统路径
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.data.dataset import FaultDataset
@@ -72,8 +71,10 @@ def main(args):
     # 1. 加载配置
     with open(args.config, 'r', encoding='utf-8') as f:
         config = yaml.safe_load(f)
-    print("weight_decay type:", type(config['training']['weight_decay']))
-    print("weight_decay value:", config['training']['weight_decay'])
+
+    # 强制转换数值类型
+    config['training']['weight_decay'] = float(config['training']['weight_decay'])
+    config['training']['learning_rate'] = float(config['training']['learning_rate'])
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
@@ -108,6 +109,9 @@ def main(args):
         metadata_file=args.metadata_file,
         label_map=label_map
     )
+
+    print(f"Train samples: {len(train_dataset)}")
+    print(f"Val samples: {len(val_dataset)}")
 
     train_loader = DataLoader(
         train_dataset,
@@ -158,12 +162,12 @@ def main(args):
         weight_decay=config['training']['weight_decay']
     )
 
-    # 8. SwanLab 初始化（本地模式，不提示登录）
+    # 8. SwanLab 初始化（在线模式）
     swanlab.init(
-        project="bearing-fault-diagnosis-finetune",
+        project="bearing-fault-diagnosis",
+        workspace="xiaoxuandi",  # 替换为你的用户名
         experiment_name=os.path.basename(args.exp_dir),
-        config=config,
-        mode="local"
+        config=config
     )
     writer = SummaryWriter(log_dir=os.path.join(args.exp_dir, 'logs'))
 
@@ -177,7 +181,6 @@ def main(args):
         train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
         val_loss, val_acc = validate(model, val_loader, criterion, device)
 
-        # 记录到 SwanLab
         swanlab.log({
             "train/loss": train_loss,
             "train/acc": train_acc,
@@ -205,10 +208,8 @@ def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="小样本微调脚本")
-    parser.add_argument('--config', type=str, required=True,
-                        help='配置文件路径 (YAML)')
-    parser.add_argument('--exp_dir', type=str, required=True,
-                        help='实验保存目录')
+    parser.add_argument('--config', type=str, required=True, help='配置文件路径')
+    parser.add_argument('--exp_dir', type=str, required=True, help='实验保存目录')
     parser.add_argument('--metadata_file', type=str, default='metadata_shot5.csv',
                         help='metadata 文件名（如 metadata_shot5.csv）')
     args = parser.parse_args()

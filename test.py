@@ -1,4 +1,4 @@
-from tensorboard.backend.event_processing import event_accumulator
-ea = event_accumulator.EventAccumulator('experiments/baseline_cnn/logs')
-ea.Reload()
-print(ea.Tags())
+import pandas as pd
+for shot in [5,10,20]:
+    df = pd.read_csv(f'data/processed/pu/metadata_shot{shot}.csv')
+    print(f"Shot {shot}: test samples = {sum(df['split']=='test')}")

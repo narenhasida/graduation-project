@@ -1,19 +1,17 @@
-# 模型配置
+# 微调配置文件（PU 小样本）
 model:
-  name: 'HybridModel'           # 使用与预训练相同的混合模型
-  num_classes: 3                 # PU 数据集的类别数（根据你的标签映射修改）
-  input_length: 1024             # 必须与预处理时的窗口大小一致
+  name: 'HybridModel'
+  num_classes: 5          # 会被脚本动态覆盖，这里可随意
+  input_length: 1024
 
-# 数据配置
 data:
-  train_dir: 'data/processed/pu'   # PU 预处理数据目录
-  val_dir: 'data/processed/pu'     # 验证/测试目录（与训练同目录，通过 split 列区分）
+  train_dir: 'data/processed/pu'
+  val_dir: 'data/processed/pu'
 
-# 训练超参数
 training:
-  batch_size: 16                   # 小样本时批次可适当减小
-  epochs: 30                        # 微调 epoch 数（可减少到 20-30）
-  learning_rate: 0.0001             # 微调使用较小学习率
-  weight_decay: 0.00001
-  num_workers: 0                     # Windows 建议设为 0
-  pretrained_path: 'experiments/hybrid_pretrain/best_model.pth'   # 预训练模型路径
+  batch_size: 4           # 小样本建议减小 batch size
+  epochs: 80
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  num_workers: 0
+  pretrained_path: 'experiments/hybrid_pretrain/best_model.pth'   # 待预训练后填入

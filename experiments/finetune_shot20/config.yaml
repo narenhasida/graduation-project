@@ -8,7 +8,7 @@ model:
 training:
   batch_size: 4
   epochs: 80
-  learning_rate: 0.001
+  learning_rate: 0.0003
   num_workers: 0
   pretrained_path: experiments/hybrid_pretrain/best_model.pth
   weight_decay: 0.0001

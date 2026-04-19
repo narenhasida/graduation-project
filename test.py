@@ -1,4 +1,5 @@
-import pandas as pd
-for shot in [5,10,20]:
-    df = pd.read_csv(f'data/processed/pu/metadata_shot{shot}.csv')
-    print(f"Shot {shot}: test samples = {sum(df['split']=='test')}")
+import sys
+sys.path.append('.')
+from src.models.hybrid import HybridModel
+model = HybridModel(num_classes=4, input_length=1024)
+print(f"总参数量: {sum(p.numel() for p in model.parameters()):,}")

@@ -1,0 +1,21 @@
+data:
+  train_dir: data/processed/pu
+  val_dir: data/processed/pu
+lora_alpha: 32
+lora_dropout: 0.1
+lora_r: 8
+model:
+  input_length: 1024
+  name: HybridModel
+  num_classes: 3
+target_modules:
+- out_proj
+- linear1
+- linear2
+training:
+  batch_size: 4
+  epochs: 80
+  learning_rate: 0.0003
+  num_workers: 0
+  pretrained_path: experiments/hybrid_pretrain/best_model.pth
+  weight_decay: 0.0001

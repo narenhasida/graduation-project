@@ -11,7 +11,7 @@ data:
 training:
   batch_size: 4           # 小样本建议减小 batch size
   epochs: 80
-  learning_rate: 0.001
+  learning_rate: 0.0003
   weight_decay: 0.0001
   num_workers: 0
   pretrained_path: 'experiments/hybrid_pretrain/best_model.pth'   # 待预训练后填入

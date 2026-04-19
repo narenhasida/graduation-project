@@ -7,14 +7,16 @@ import argparse
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.models.hybrid import HybridModel
 from src.data.dataset import FaultDataset
 
-def evaluate(exp_dir, metadata_file, data_dir='data/processed/pu'):
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+def evaluate(exp_dir, metadata_file, data_dir='data/processed/pu', device=None):
+    if device is None:
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
     # 构建标签映射
     metadata_path = os.path.join(data_dir, metadata_file)
@@ -38,17 +40,33 @@ def evaluate(exp_dir, metadata_file, data_dir='data/processed/pu'):
     )
     test_loader = DataLoader(test_set, batch_size=64, shuffle=False)
 
-    correct = 0
-    total = 0
+    all_preds = []
+    all_targets = []
+
     with torch.no_grad():
         for x, y in test_loader:
             x, y = x.to(device), y.to(device)
             pred = model(x).argmax(dim=1)
-            total += y.size(0)
-            correct += (pred == y).sum().item()
-    acc = correct / total
-    print(f"Test accuracy: {acc:.4f}")
-    return acc
+            all_preds.extend(pred.cpu().numpy())
+            all_targets.extend(y.cpu().numpy())
+
+    # 计算各项指标
+    acc = accuracy_score(all_targets, all_preds)
+    f1_macro = f1_score(all_targets, all_preds, average='macro')
+    f1_weighted = f1_score(all_targets, all_preds, average='weighted')
+    precision = precision_score(all_targets, all_preds, average='macro')
+    recall = recall_score(all_targets, all_preds, average='macro')
+
+    print("\n========== Evaluation Results ==========")
+    print(f"Test Accuracy : {acc:.4f}")
+    print(f"Macro F1-Score: {f1_macro:.4f}")
+    print(f"Weighted F1   : {f1_weighted:.4f}")
+    print(f"Macro Precision: {precision:.4f}")
+    print(f"Macro Recall   : {recall:.4f}")
+    print("\nDetailed Classification Report:")
+    print(classification_report(all_targets, all_preds, target_names=[str(l) for l in all_labels]))
+
+    return acc, f1_macro
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

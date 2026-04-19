@@ -1,6 +1,11 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
 import torch
 import torch.nn as nn
-from src.models.layers import LightTransformerBlock
+from src.models.layers import LightTransformerBlock 
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 class HybridModel(nn.Module):
     """CNN + 轻量 Transformer 混合模型"""
